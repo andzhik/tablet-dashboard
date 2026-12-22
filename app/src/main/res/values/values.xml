@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dashboard</string>
+
+    <color name="background">#0E1116</color>
+    <color name="panel">#181D25</color>
+    <color name="text">#F2F4F7</color>
+    <color name="muted">#98A2B3</color>
+    <color name="live">#5BE49B</color>
+    <color name="warning">#FFB454</color>
+    <color name="route">#009EE0</color>
+
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:textColor">@color/text</item>
+    </style>
+</resources>

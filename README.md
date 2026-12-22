@@ -2,7 +2,7 @@
 
 An Android app that turns an old tablet into a home dashboard showing the weather and live STM (Montreal) bus arrivals for selected stops.
 
-> Status: planning. No code yet.
+> Status: MVP running on the Acer.
 
 ## Target device
 
@@ -15,7 +15,11 @@ An Android app that turns an old tablet into a home dashboard showing the weathe
 
 - Turn on automatic date and time: with a wrong clock, HTTPS fails
 - Connect to the home Wi-Fi
-- Install the app over adb; no Google account needed
+- Install the app over adb (see [Development](#development)); no Google account needed
+- Open the admin panel at the address shown at the bottom of the dashboard, and log in with the PIN shown there
+- Add bus stops, the weather location and the STM API key ("API Key / Client ID" in the STM portal), then change the PIN
+
+Long-press the clock to see the address again or to reset the PIN.
 
 ## Technical constraints
 
@@ -28,7 +32,12 @@ An Android app that turns an old tablet into a home dashboard showing the weathe
 
 ## Development
 
-- The Acer hides app logs below error level. To see them: `adb shell setprop log.tag.<TAG> V` (reset on reboot)
+- Needs JDK 17+ and the Android SDK, with its path in `local.properties` (`sdk.dir=...`)
+- Build and test: `./gradlew testDebugUnitTest lintDebug assembleDebug`
+- Install and start:
+  - `adb install -r app/build/outputs/apk/debug/app-debug.apk`
+  - `adb shell am start -n dev.tabletdashboard/.MainActivity`
+- The Acer hides app logs below error level. To see them: `adb shell setprop log.tag.Dashboard V` (reset on reboot)
 
 ## Features (first version)
 
@@ -41,7 +50,7 @@ An Android app that turns an old tablet into a home dashboard showing the weathe
 - Night mode: dims or turns off the screen on a schedule
 - When offline, shows the last known data and its age
 
-### Web admin panel
+### Web admin panel (port 8080)
 
 Served by the app itself, opened from any browser on the home network (`http://<tablet-ip>:<port>`).
 
@@ -63,7 +72,15 @@ The panel is for the home network only and is not exposed to the internet, so a 
 - Bus data: STM open data, registered through the [STM developer portal](https://www.stm.info/en/about/developers)
   - GTFS: stops, routes and timetables
   - GTFS-Realtime trip updates: live arrivals (needs an API key; rate and daily quota limits apply)
-- Weather: [Open-Meteo](https://open-meteo.com/) (proposed; free for non-commercial use, no API key)
+- Weather: [Open-Meteo](https://open-meteo.com/) (free for non-commercial use, no API key)
+
+## MVP choices
+
+- Portrait, English, 24-hour clock
+- Up to 6 rows (one per route and direction), next 3 arrivals each
+- Live arrivals refresh every 30 s, but not in night mode, to save STM quota
+- Night mode dims to a faint clock (23:00-06:00 by default); a tap wakes the dashboard for a minute
+- Starts on boot, no kiosk lock
 
 ## Roadmap
 
@@ -73,9 +90,6 @@ The panel is for the home network only and is not exposed to the internet, so a 
 
 ## Open questions
 
-- Should the app start on boot and lock into kiosk mode?
-- Screen orientation and layout
-- Number of stops and routes to show at once
-- UI language: English, French or both
+- Should the app lock into kiosk mode?
 - Which smart outlet (ideally with a local API)
 - Where recipes come from, and whether the kitchen dashboard is a separate screen or a separate device

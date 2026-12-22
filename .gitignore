@@ -1,0 +1,12 @@
+.env
+.env.*
+local.properties
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+*.apk
+*.jks
+.DS_Store
+.claude/settings.local.json

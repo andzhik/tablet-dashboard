@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard admin</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f6f8; --card:#fff; --text:#17202b; --muted:#5d6b7a; --line:#d9dfe6; --accent:#0077ad; --bad:#b3261e; --good:#18794e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1116; --card:#181d25; --text:#f2f4f7; --muted:#98a2b3; --line:#2c3440; --accent:#4db5ff; --bad:#ff8a80; --good:#5be49b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  h1 { font-size:1.4rem; } h2 { font-size:1.1rem; margin:0 0 12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; margin-bottom:12px; } label > span { display:block; font-size:.9rem; color:var(--muted); }
+  label.check { display:flex; gap:8px; align-items:center; margin-bottom:4px; min-height:32px; }
+  input:not([type=checkbox]) { width:100%; padding:10px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
+  button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:var(--card); cursor:pointer; }
+  button.plain { background:none; color:var(--accent); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; gap:12px; } .row > * { flex:1; min-width:0; } .row > button { flex:none; align-self:flex-start; }
+  .muted { color:var(--muted); font-size:.9rem; } .bad { color:var(--bad); } .good { color:var(--good); }
+  .item { border-top:1px solid var(--line); padding:12px 0; } .item .top { display:flex; justify-content:space-between; gap:12px; align-items:center; }
+  .results button { display:block; width:100%; text-align:left; margin-top:8px; }
+  p { margin:0 0 12px; } [hidden] { display:none !important; }
+  #message { position:sticky; bottom:12px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; box-shadow:0 4px 16px #0004; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Dashboard admin</h1><button class="plain" id="logout" hidden>Log out</button></header>
+
+  <section id="login" hidden>
+    <form id="loginForm">
+      <label><span>PIN (shown on the tablet until you change it)</span>
+        <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+      <button>Log in</button>
+    </form>
+  </section>
+
+  <div id="panel" hidden>
+    <section><h2>Status</h2><div id="status"></div></section>
+
+    <section>
+      <h2>Bus stops</h2>
+      <p class="muted" id="stopHelp"></p>
+      <div id="stops"></div>
+      <form id="stopSearch" class="row">
+        <input id="stopQuery" type="search" aria-label="Stop code or name" placeholder="Stop code or name" required>
+        <button>Search</button>
+      </form>
+      <div id="stopResults" class="results"></div>
+    </section>
+
+    <section>
+      <h2>Weather location</h2>
+      <form id="placeSearch" class="row">
+        <input id="placeQuery" type="search" aria-label="City or postal code" placeholder="City or postal code" required>
+        <button>Search</button>
+      </form>
+      <div id="placeResults" class="results"></div>
+      <form id="placeForm" style="margin-top:12px">
+        <label><span>Name</span><input id="placeName"></label>
+        <div class="row">
+          <label><span>Latitude</span><input id="lat" type="number" step="any" min="-90" max="90" required></label>
+          <label><span>Longitude</span><input id="lon" type="number" step="any" min="-180" max="180" required></label>
+        </div>
+        <button>Save location</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Night mode</h2>
+      <form id="nightForm">
+        <label class="check"><input id="nightOn" type="checkbox">Dim the screen at night</label>
+        <div class="row">
+          <label><span>From</span><input id="nightStart" type="time" required></label>
+          <label><span>To</span><input id="nightEnd" type="time" required></label>
+        </div>
+        <button>Save night mode</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>STM API key</h2>
+      <p id="keyStatus" class="muted"></p>
+      <form id="keyForm">
+        <label><span>New key (called API Key / Client ID in the STM portal)</span>
+          <input id="key" type="password" autocomplete="off" required></label>
+        <button>Save key</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>PIN</h2>
+      <form id="pinForm">
+        <label><span>Current PIN</span><input id="pinOld" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+        <label><span>New PIN (6 to 12 digits)</span><input id="pinNew" type="password" inputmode="numeric" pattern="[0-9]{6,12}" autocomplete="new-password" required></label>
+        <button>Change PIN</button>
+      </form>
+    </section>
+  </div>
+  <div id="message" role="status" hidden></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let state = null, poll = null, hide = null;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function say(text, bad) {
+  $('message').textContent = text;
+  $('message').className = bad ? 'bad' : 'good';
+  $('message').hidden = false;
+  clearTimeout(hide);
+  hide = setTimeout(() => $('message').hidden = true, bad ? 8000 : 4000);
+}
+
+async function api(method, path, body) {
+  const options = { method };
+  if (method !== 'GET') {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(body || {});
+  }
+  let response;
+  try { response = await fetch(path, options); }
+  catch { throw new Error('The tablet is not responding'); }
+  const data = await response.json();
+  if (response.status === 401) { showLogin(); }
+  if (!response.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+
+/** Runs a form's action once at a time and reports the outcome. */
+function onSubmit(id, action) {
+  $(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $(id).querySelector('button');
+    button.disabled = true;
+    try { await action(); } catch (e) { say(e.message, true); } finally { button.disabled = false; }
+  });
+}
+
+function showLogin() {
+  clearInterval(poll);
+  $('panel').hidden = $('logout').hidden = true;
+  $('login').hidden = false;
+  $('pin').focus();
+}
+
+const toTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const toMinutes = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+
+function line(text, kind = '') { return el('p', { textContent: text, className: kind }); }
+
+function renderStatus() {
+  const lines = [];
+  if (state.clockWrong) lines.push(line("The tablet's clock looks wrong. Turn on automatic date and time.", 'bad'));
+  lines.push(line(state.timetableStatus || 'Timetable is ready'));
+  lines.push(state.liveStatus ? line(state.liveStatus, 'bad')
+    : line(state.liveAge ? `Live arrivals updated ${state.liveAge} ago` : 'No live arrivals yet'));
+  lines.push(line(state.weatherAge ? `Weather updated ${state.weatherAge} ago` : 'No weather yet'));
+  if (state.initialPin) lines.push(line('You are using the generated PIN, which is shown on the tablet. Choose your own below.', 'bad'));
+  $('status').replaceChildren(...lines);
+  $('keyStatus').textContent = state.hasKey ? 'A key is saved. It is never shown here.' : 'No key saved. The dashboard shows scheduled times only.';
+}
+
+function renderStops() {
+  $('stopHelp').textContent = `The dashboard has room for ${state.maxRows} rows, one per route and direction.`;
+  $('stops').replaceChildren(...state.stops.map(stop => {
+    const routes = stop.routes.map(route => el('label', { className: 'check' },
+      el('input', { type: 'checkbox', checked: route.shown, onchange: event => toggle(stop, route, event.target) }),
+      `${route.name} ${route.headsigns.join(', ')}`));
+    const note = stop.loaded ? (routes.length ? [] : [line('No buses in the current timetable', 'muted')])
+      : [line('Reading the timetable for this stop…', 'muted')];
+    return el('div', { className: 'item' },
+      el('div', { className: 'top' },
+        el('strong', { textContent: `${stop.name} (${stop.code})` }),
+        el('button', { className: 'plain', textContent: 'Remove', onclick: () => saveStops(state.stops.filter(s => s !== stop), 'Stop removed') })),
+      ...routes, ...note);
+  }));
+}
+
+function toggle(stop, route, box) {
+  route.shown = box.checked;
+  if (!stop.routes.some(r => r.shown)) {
+    route.shown = box.checked = true;
+    return say('Keep at least one route, or remove the stop', true);
+  }
+  saveStops(state.stops, 'Routes saved');
+}
+
+async function saveStops(stops, message) {
+  try {
+    apply(await api('PUT', '/api/stops', { stops: stops.map(s => {
+      const all = s.routes.every(r => r.shown);
+      return all ? { id: s.id } : { id: s.id, routes: s.routes.filter(r => r.shown).map(r => r.id) };
+    }) }));
+    say(message);
+  } catch (e) { say(e.message, true); }
+}
+
+function fillForms() {
+  $('placeName').value = state.place.name;
+  $('lat').value = state.place.lat;
+  $('lon').value = state.place.lon;
+  $('nightOn').checked = state.night.enabled;
+  $('nightStart').value = toTime(state.night.start);
+  $('nightEnd').value = toTime(state.night.end);
+}
+
+function apply(next) {
+  const stopsChanged = !state || JSON.stringify(state.stops) !== JSON.stringify(next.stops);
+  // The buttons on the page hold on to these objects, so keep them until the list is drawn again.
+  if (!stopsChanged) next.stops = state.stops;
+  state = next;
+  renderStatus();
+  if (stopsChanged) renderStops();
+}
+
+async function open() {
+  try { state = null; apply(await api('GET', '/api/state')); }
+  catch (e) { if (!$('login').hidden) return; return say(e.message, true); }
+  fillForms();
+  $('login').hidden = true;
+  $('panel').hidden = $('logout').hidden = false;
+  clearInterval(poll);
+  poll = setInterval(async () => {
+    if (document.hidden) return;
+    try { apply(await api('GET', '/api/state')); } catch (e) { say(e.message, true); }
+  }, 3000);
+}
+
+onSubmit('loginForm', async () => {
+  await api('POST', '/api/login', { pin: $('pin').value });
+  $('pin').value = '';
+  await open();
+});
+
+onSubmit('stopSearch', async () => {
+  const { results } = await api('GET', '/api/stops?q=' + encodeURIComponent($('stopQuery').value));
+  $('stopResults').replaceChildren(...(results.length ? results.map(stop => el('button', {
+    type: 'button', className: 'plain', textContent: `${stop.name} (${stop.code})`,
+    onclick: () => {
+      $('stopResults').replaceChildren();
+      $('stopQuery').value = '';
+      if (state.stops.some(s => s.id === stop.id)) return say('This stop is already on the dashboard', true);
+      saveStops([...state.stops, { ...stop, routes: [] }], 'Stop added');
+    } })) : [line(state.timetableStatus ? 'No stops found. The timetable is not ready yet.' : 'No stops found', 'muted')]));
+});
+
+onSubmit('placeSearch', async () => {
+  const { results } = await api('GET', '/api/places?q=' + encodeURIComponent($('placeQuery').value));
+  $('placeResults').replaceChildren(...(results.length ? results.map(place => el('button', {
+    type: 'button', className: 'plain', textContent: place.name,
+    onclick: () => { $('placeResults').replaceChildren(); $('placeQuery').value = ''; savePlace(place); }
+  })) : [line('No places found', 'muted')]));
+});
+
+async function savePlace(place) {
+  try { apply(await api('PUT', '/api/place', place)); fillForms(); say('Location saved'); }
+  catch (e) { say(e.message, true); }
+}
+
+onSubmit('placeForm', () => savePlace({ name: $('placeName').value, lat: Number($('lat').value), lon: Number($('lon').value) }));
+
+onSubmit('nightForm', async () => {
+  apply(await api('PUT', '/api/night', { enabled: $('nightOn').checked, start: toMinutes($('nightStart').value), end: toMinutes($('nightEnd').value) }));
+  say('Night mode saved');
+});
+
+onSubmit('keyForm', async () => {
+  apply(await api('PUT', '/api/key', { key: $('key').value }));
+  $('key').value = '';
+  state.liveStatus ? say(state.liveStatus, true) : say(state.liveAge ? 'Key saved. Live arrivals work.' : 'Key saved');
+});
+
+onSubmit('pinForm', async () => {
+  apply(await api('PUT', '/api/pin', { current: $('pinOld').value, new: $('pinNew').value }));
+  $('pinForm').reset();
+  say('PIN changed');
+});
+
+$('logout').onclick = async () => { try { await api('POST', '/api/logout'); } catch {} showLogin(); };
+open();
+</script>
+</body>
+</html>

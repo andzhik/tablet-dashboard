@@ -9,7 +9,7 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /** Keeps all stops and routes, but departures only for the selected stops. */
-class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1) {
+class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, VERSION) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -24,9 +24,13 @@ class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1
             "CREATE TABLE departures (stop_id TEXT, trip_id TEXT, route_id TEXT, service_id TEXT, " +
                 "headsign TEXT, direction INTEGER, sequence INTEGER, seconds INTEGER)"
         )
+        createDropOffs(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** [TimetableSync] sees the new [VERSION] and fills the table from the saved file. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = createDropOffs(db)
+
+    private fun createDropOffs(db: SQLiteDatabase) = db.execSQL("CREATE TABLE drop_offs (stop_id TEXT, trip_id TEXT)")
 
     private class StopTime(val stopId: String, val tripId: String, val sequence: Int, val seconds: Int)
 
@@ -34,12 +38,15 @@ class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1
         fun open(name: String) = zip.getInputStream(requireNotNull(zip.getEntry(name)) { "$name is missing from the timetable" })
 
         val times = ArrayList<StopTime>()
+        val dropOffs = ArrayList<Pair<String, String>>()
         if (stopIds.isNotEmpty()) {
             open("stop_times.txt").use { input ->
                 Gtfs.scanStopTimes(input, stopIds) { row ->
                     val seconds = Gtfs.seconds(row["departure_time"]) ?: Gtfs.seconds(row["arrival_time"])
                     // Pickup type 1 means the bus only lets people off, as at the end of its route.
-                    if (seconds != null && row["pickup_type"] != "1") {
+                    if (row["pickup_type"] == "1") {
+                        dropOffs += row["stop_id"] to row["trip_id"]
+                    } else if (seconds != null) {
                         times += StopTime(row["stop_id"], row["trip_id"], row["stop_sequence"].toIntOrNull() ?: 0, seconds)
                     }
                 }
@@ -50,7 +57,8 @@ class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1
         val db = writableDatabase
         db.beginTransactionNonExclusive()
         try {
-            for (table in listOf("stops", "routes", "services", "exceptions", "departures")) db.delete(table, null, null)
+            for (table in listOf("stops", "routes", "services", "exceptions", "departures", "drop_offs")) db.delete(table, null, null)
+            for ((stopId, tripId) in dropOffs) db.add("drop_offs", "stop_id" to stopId, "trip_id" to tripId)
             open("stops.txt").use { input ->
                 Gtfs.forEachRow(input) { row ->
                     if (row["location_type"].ifEmpty { "0" } == "0") {
@@ -119,7 +127,9 @@ class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1
             added = exceptions.filter { it.second == 1 }.mapTo(HashSet()) { it.first },
             removed = exceptions.filter { it.second == 2 }.mapTo(HashSet()) { it.first },
         )
-        return Timetable(stops, routes, departures, calendar)
+        val dropOffs = query("SELECT stop_id, trip_id FROM drop_offs") { it.shared(0) to it.getString(1) }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+        return Timetable(stops, routes, departures, calendar, dropOffs)
     }
 
     fun findStops(text: String): List<Stop> {
@@ -147,8 +157,10 @@ class GtfsStore(context: Context) : SQLiteOpenHelper(context, "gtfs.db", null, 1
         insertWithOnConflict(table, null, row, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    private companion object {
-        val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    companion object {
+        /** Raising it also imports the timetable again. */
+        const val VERSION = 2
+        private val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     }
 }
 

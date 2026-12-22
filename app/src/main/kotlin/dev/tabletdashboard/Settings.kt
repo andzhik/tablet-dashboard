@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 
-class Settings(context: Context) {
+class Settings(context: Context) : TimetableMemory {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var stops: List<StopSelection>
@@ -74,16 +74,18 @@ class Settings(context: Context) {
         return if (hash != null) Pins.verify(pin, hash) else Pins.same(pin.toByteArray(), initialPin.orEmpty().toByteArray())
     }
 
-    // What the last timetable import contained, so it only reruns when something changed.
-    var gtfsEtag: String?
+    override var gtfsEtag: String?
         get() = prefs.getString("gtfsEtag", null)
         set(value) = put("gtfsEtag", value)
-    var gtfsCheckedAt: Long
+    override var gtfsCheckedAt: Long
         get() = prefs.getLong("gtfsCheckedAt", 0)
         set(value) = prefs.edit().putLong("gtfsCheckedAt", value).apply()
-    var importedStops: Set<String>?
+    override var importedStops: Set<String>?
         get() = prefs.getStringSet("importedStops", null)
         set(value) = prefs.edit().putStringSet("importedStops", value).apply()
+    override var importVersion: Int
+        get() = prefs.getInt("importVersion", 1)
+        set(value) = prefs.edit().putInt("importVersion", value).apply()
 
     private fun put(key: String, value: String?) = prefs.edit().putString(key, value).apply()
 }

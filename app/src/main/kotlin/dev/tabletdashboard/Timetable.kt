@@ -44,6 +44,8 @@ class Timetable(
     val routes: Map<String, Route>,
     val departures: Map<String, List<Departure>>,
     val calendar: ServiceCalendar,
+    /** Trips that only let people off, by stop. */
+    val dropOffs: Map<String, Set<String>> = emptyMap(),
 ) {
     companion object {
         val EMPTY = Timetable(emptyMap(), emptyMap(), emptyMap(), ServiceCalendar(emptyMap(), emptySet(), emptySet()))

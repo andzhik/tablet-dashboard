@@ -34,6 +34,7 @@ Long-press the clock to see the address again or to reset the PIN.
 
 - Needs JDK 17+ and the Android SDK, with its path in `local.properties` (`sdk.dir=...`)
 - Build and test: `./gradlew testDebugUnitTest lintDebug assembleDebug`
+- Test the admin page (needs Node.js): `node --test app/src/test/js/admin.test.js`
 - Install and start:
   - `adb install -r app/build/outputs/apk/debug/app-debug.apk`
   - `adb shell am start -n dev.tabletdashboard/.MainActivity`
@@ -49,6 +50,8 @@ Long-press the clock to see the address again or to reset the PIN.
 - Next arrivals for selected bus stops and routes, in real time
   - Shows whether a live bus is on time (within 1 min of the timetable), late or early
   - Falls back to the scheduled time when there is no live prediction, and marks which is which
+  - Warns when live data is unavailable or out of date, with the admin panel address for the details
+  - The timetable is stored on the tablet and checked for updates once a day
   - Tap a bus for its next 12 departures
 - Night mode: dims or turns off the screen on a schedule
 - When offline, shows the last known data and its age

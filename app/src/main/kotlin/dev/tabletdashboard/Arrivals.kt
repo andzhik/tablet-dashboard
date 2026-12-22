@@ -53,6 +53,7 @@ object Arrivals {
 
         // Extra trips that run today but are not in the timetable.
         val known = departures.mapTo(HashSet()) { it.tripId }
+        known += timetable.dropOffs[stopId].orEmpty()
         for (trip in live?.trips.orEmpty()) {
             if (trip.cancelled || trip.tripId in known || !wanted(trip.routeId)) continue
             for (stop in trip.stops) {

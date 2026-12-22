@@ -22,6 +22,21 @@ class LiveFeed(val epochMs: Long, trips: List<LiveTrip>) {
     val trips: Collection<LiveTrip> get() = byKey.values
 
     fun trip(tripId: String, startDate: Int): LiveTrip? = byKey[tripId to startDate]
+
+    /** STM can keep answering with old data, which is no better than the timetable. */
+    fun isFresh(now: Long) = Math.abs(now - epochMs) < MAX_AGE_MS
+
+    private companion object {
+        const val MAX_AGE_MS = 5 * 60_000L
+    }
+}
+
+/** Why arrivals are not live, or null when nothing is wrong. [error] is what went wrong with the last call. */
+fun liveStatus(hasKey: Boolean, error: String?, feed: LiveFeed?, now: Long): String? = when {
+    !hasKey -> "No STM API key: scheduled times only"
+    error == null -> null
+    feed != null && feed.isFresh(now) -> "$error: last update ${Dashboard.age(now - feed.epochMs)} ago"
+    else -> "$error: scheduled times only"
 }
 
 /** Reads GTFS-Realtime trip updates field by field and keeps only what the dashboard needs. */

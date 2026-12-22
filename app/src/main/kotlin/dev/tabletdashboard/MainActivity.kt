@@ -308,11 +308,13 @@ class MainActivity : Activity() {
         val setup = when {
             address == null -> "No Wi-Fi connection"
             pin != null -> "Admin panel: $address   PIN: $pin"
-            !state.hasStops -> "Admin panel: $address"
+            !state.hasStops || state.liveStatus != null -> "Admin panel: $address"
             else -> null
         }
         text(R.id.footer).run {
             setTextIfChanged(listOfNotNull(state.timetableStatus, state.liveStatus, setup).joinToString("\n"))
+            setTextColor(getColor(if (state.liveStatus != null) R.color.warning else R.color.muted))
+            textSize = if (state.liveStatus != null) 20f else 16f
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
     }

@@ -2,6 +2,7 @@ package dev.tabletdashboard
 
 import com.google.protobuf.CodedOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,5 +63,20 @@ class RealtimeParserTest {
         assertTrue(skipped.skipped)
         assertNull(skipped.epochMs)
         assertNull(result.trip("1", 20261221))
+    }
+
+    @Test
+    fun `says why arrivals are not live`() {
+        val now = 1_797_967_579_000
+        fun feed(minutesOld: Int) = LiveFeed(now - minutesOld * 60_000L, emptyList())
+        assertTrue(feed(4).isFresh(now))
+        assertFalse(feed(5).isFresh(now))
+
+        assertNull(liveStatus(true, null, feed(0), now))
+        assertNull(liveStatus(true, null, null, now)) // still starting
+        assertEquals("No STM API key: scheduled times only", liveStatus(false, null, null, now))
+        assertEquals("STM is down: last update 2 min ago", liveStatus(true, "STM is down", feed(2), now))
+        assertEquals("STM is down: scheduled times only", liveStatus(true, "STM is down", feed(6), now))
+        assertEquals("STM is down: scheduled times only", liveStatus(true, "STM is down", null, now))
     }
 }

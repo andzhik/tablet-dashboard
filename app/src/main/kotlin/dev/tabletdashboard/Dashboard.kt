@@ -40,12 +40,14 @@ class Dashboard(private val context: Context) : AdminBackend {
     private val store = GtfsStore(context)
     private val zip = File(context.filesDir, "gtfs.zip")
     private val weatherFile = File(context.filesDir, "weather.json")
+    private val timetableSync = TimetableSync(zip, settings, ::download, ::importTimetable, ::timetableStatus)
 
     @Volatile private var timetable = Timetable.EMPTY
     @Volatile private var feed: LiveFeed? = null
     @Volatile private var liveRetryAt = 0L
     @Volatile private var liveError: String? = null
-    @Volatile private var timetableFailedAt = 0L
+    /** The technical reason behind [liveError], for the admin panel. */
+    @Volatile private var liveDetail: String? = null
 
     fun start() {
         weatherWorker.execute { safely("weather cache") { loadWeather() } }
@@ -66,10 +68,13 @@ class Dashboard(private val context: Context) : AdminBackend {
         if (key.isNotEmpty() && stops.isNotEmpty() && now >= liveRetryAt && !asleep) {
             try {
                 val ids = stops.mapTo(HashSet()) { it.stopId }
-                feed = Http.get(TRIP_UPDATES, mapOf("apiKey" to key)) { _, input ->
+                val latest = Http.get(TRIP_UPDATES, mapOf("apiKey" to key)) { _, input ->
                     RealtimeParser.parse(input.buffered(1 shl 16), ids)
                 }
-                liveError = null
+                feed = latest
+                val fresh = latest.isFresh(System.currentTimeMillis())
+                liveError = if (fresh) null else "STM live data is out of date"
+                liveDetail = if (fresh) null else "STM answers, but its data is old"
             } catch (e: HttpException) {
                 Log.w(TAG, "Live arrivals failed: ${e.message}")
                 val badKey = e.code == 401 || e.code == 403 || "API Key" in e.message.orEmpty()
@@ -78,11 +83,14 @@ class Dashboard(private val context: Context) : AdminBackend {
                     e.code == 429 -> "STM request limit reached"
                     else -> "STM live data unavailable"
                 }
+                // Error pages are HTML, which says nothing useful here.
+                liveDetail = e.message.orEmpty().substringBefore(" <")
                 // Don't use up the quota on calls that will keep failing. A new key clears this.
                 if (badKey || e.code == 429) liveRetryAt = now + 5 * 60_000
             } catch (e: IOException) {
                 Log.w(TAG, "Live arrivals failed", e)
                 liveError = "STM live data unavailable"
+                liveDetail = e.message ?: e.javaClass.simpleName
             }
         }
         publishArrivals()
@@ -99,15 +107,10 @@ class Dashboard(private val context: Context) : AdminBackend {
     @Synchronized
     private fun publishArrivals() {
         val now = System.currentTimeMillis()
-        val current = feed?.takeIf { Math.abs(now - it.epochMs) < LIVE_MAX_AGE_MS }
+        val current = feed?.takeIf { it.isFresh(now) }
         val stops = settings.stops
         val rows = Arrivals.compute(now, timetable, stops, current)
-        val status = when {
-            settings.stmKey.isEmpty() -> "No STM API key: scheduled times only"
-            liveError != null && current == null -> "$liveError: scheduled times only"
-            liveError != null -> "$liveError: last update ${age(now - current!!.epochMs)} ago"
-            else -> null
-        }
+        val status = liveStatus(settings.stmKey.isNotEmpty(), liveError, current, now)
         update { it.copy(rows = rows, hasStops = stops.isNotEmpty(), liveStatus = status) }
     }
 
@@ -133,45 +136,23 @@ class Dashboard(private val context: Context) : AdminBackend {
     // endregion
     // region Timetable
 
-    private fun refreshTimetable() {
-        val now = System.currentTimeMillis()
-        val wanted = settings.stops.mapTo(HashSet()) { it.stopId }
-        val stopsChanged = settings.importedStops != wanted
-        val checkDue = !zip.exists() || now - settings.gtfsCheckedAt !in 0 until TIMETABLE_MS
-        if (!stopsChanged && !checkDue) return
-        if (now - timetableFailedAt in 0 until TIMETABLE_RETRY_MS && !stopsChanged) return
+    private fun refreshTimetable() = try {
+        timetableSync.refresh(System.currentTimeMillis(), settings.stops.mapTo(HashSet()) { it.stopId })
+    } catch (e: Exception) {
+        Log.e(TAG, "Timetable update failed", e)
+        Unit
+    }
 
-        try {
-            val downloaded = if (checkDue) download() else null
-            if (downloaded != null || stopsChanged) {
-                timetableStatus("Reading the timetable…")
-                val source = downloaded?.first ?: zip
-                store.rebuild(source, wanted)
-                if (downloaded != null) {
-                    check(source.renameTo(zip)) { "Could not save the timetable" }
-                    settings.gtfsEtag = downloaded.second
-                }
-                settings.importedStops = wanted
-                timetable = store.load()
-            }
-            if (checkDue) settings.gtfsCheckedAt = now
-            timetableFailedAt = 0
-            timetableStatus(null)
-            publishArrivals()
-        } catch (e: Exception) {
-            timetableFailedAt = now
-            Log.e(TAG, "Timetable update failed", e)
-            timetableStatus(
-                if (zip.exists()) "Timetable update failed, using the previous one" else "Timetable download failed, will retry"
-            )
-        }
+    private fun importTimetable(file: File, stopIds: Set<String>) {
+        store.rebuild(file, stopIds)
+        timetable = store.load()
+        publishArrivals()
     }
 
     /** Returns the new file and its ETag, or null when the timetable has not changed. */
-    private fun download(): Pair<File, String?>? {
+    private fun download(etag: String?): Pair<File, String?>? {
         val target = File(context.filesDir, "gtfs.zip.new")
         target.delete()
-        val etag = settings.gtfsEtag.takeIf { zip.exists() }
         return Http.getIfChanged(GTFS, etag) { connection, input ->
             val total = connection.contentLength.toLong()
             var done = 0L
@@ -217,6 +198,8 @@ class Dashboard(private val context: Context) : AdminBackend {
                     .put("id", selection.stopId)
                     .put("code", stop?.code.orEmpty())
                     .put("name", stop?.name ?: selection.stopId)
+                    // The panel sends this back, because the routes below are only those in the current timetable.
+                    .put("filter", selection.routes?.let { JSONArray(it) } ?: JSONObject.NULL)
                     .put("loaded", selection.stopId in settings.importedStops.orEmpty())
                     .put("routes", JSONArray(routes.map { (id, group) ->
                         JSONObject()
@@ -239,6 +222,7 @@ class Dashboard(private val context: Context) : AdminBackend {
             .put("initialPin", settings.initialPin != null)
             .put("timetableStatus", state.timetableStatus.orEmpty())
             .put("liveStatus", state.liveStatus.orEmpty())
+            .put("liveDetail", liveDetail.orEmpty())
             .put("liveAge", feed?.let { age(now - it.epochMs) }.orEmpty())
             .put("weatherAge", state.weather?.let { age(now - it.fetchedAt) }.orEmpty())
             .put("clockWrong", Http.clockIsWrong())
@@ -291,6 +275,7 @@ class Dashboard(private val context: Context) : AdminBackend {
         settings.stmKey = key
         feed = null
         liveError = null
+        liveDetail = null
         liveRetryAt = 0
         // Waits for the first call, so the panel can say straight away whether the key works.
         live.submit { safely("live arrivals") { refreshArrivals() } }.get(40, TimeUnit.SECONDS)
@@ -317,10 +302,7 @@ class Dashboard(private val context: Context) : AdminBackend {
         private const val GTFS = "https://www.stm.info/sites/default/files/gtfs/gtfs_stm.zip"
         private const val TRIP_UPDATES = "https://api.stm.info/pub/od/gtfs-rt/ic/v2/tripUpdates"
         private const val LIVE_SECONDS = 30L
-        private const val LIVE_MAX_AGE_MS = 5 * 60_000L
         private const val WEATHER_MS = 15 * 60_000L
-        private const val TIMETABLE_MS = 24 * 3_600_000L
-        private const val TIMETABLE_RETRY_MS = 15 * 60_000L
 
         fun age(ms: Long): String {
             val minutes = ms.coerceAtLeast(0) / 60_000

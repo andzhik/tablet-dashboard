@@ -91,6 +91,14 @@ class ArrivalsTest {
     }
 
     @Test
+    fun `hides live buses that only let people off here`() {
+        val base = timetable(departure("a", 14 * 60 + 10))
+        val timetable = Timetable(base.stops, base.routes, base.departures, base.calendar, mapOf(stop to setOf("ending")))
+        val result = arrivals(now, timetable, live("ending", at(tuesday, 14, 7)))
+        assertEquals(Arrival(at(tuesday, 14, 10), false), result.first())
+    }
+
+    @Test
     fun `after midnight shows the rest of yesterday's service`() {
         val justAfterMidnight = at(20261223, 0, 5)
         val result = arrivals(justAfterMidnight, timetable(departure("a", 24 * 60 + 20)))

@@ -164,8 +164,9 @@ function renderStatus() {
   const lines = [];
   if (state.clockWrong) lines.push(line("The tablet's clock looks wrong. Turn on automatic date and time.", 'bad'));
   lines.push(line(state.timetableStatus || 'Timetable is ready'));
-  lines.push(state.liveStatus ? line(state.liveStatus, 'bad')
-    : line(state.liveAge ? `Live arrivals updated ${state.liveAge} ago` : 'No live arrivals yet'));
+  if (state.liveStatus) lines.push(line(state.liveStatus, 'bad'));
+  if (state.liveDetail) lines.push(line(`Reason: ${state.liveDetail}`, 'muted'));
+  lines.push(line(state.liveAge ? `Live arrivals updated ${state.liveAge} ago` : 'No live arrivals yet'));
   lines.push(line(state.weatherAge ? `Weather updated ${state.weatherAge} ago` : 'No weather yet'));
   if (state.initialPin) lines.push(line('You are using the generated PIN, which is shown on the tablet. Choose your own below.', 'bad'));
   $('status').replaceChildren(...lines);
@@ -194,15 +195,18 @@ function toggle(stop, route, box) {
     route.shown = box.checked = true;
     return say('Keep at least one route, or remove the stop', true);
   }
+  // Changes only this route: the filter can hold others that the current timetable doesn't list.
+  const before = stop.filter || stop.routes.map(r => r.id);
+  const after = box.checked ? [...before, route.id] : before.filter(id => id !== route.id);
+  stop.filter = stop.routes.every(r => r.shown) ? null : after;
   saveStops(state.stops, 'Routes saved');
 }
 
 async function saveStops(stops, message) {
   try {
-    apply(await api('PUT', '/api/stops', { stops: stops.map(s => {
-      const all = s.routes.every(r => r.shown);
-      return all ? { id: s.id } : { id: s.id, routes: s.routes.filter(r => r.shown).map(r => r.id) };
-    }) }));
+    apply(await api('PUT', '/api/stops', {
+      stops: stops.map(s => s.filter ? { id: s.id, routes: s.filter } : { id: s.id }),
+    }));
     say(message);
   } catch (e) { say(e.message, true); }
 }
@@ -252,7 +256,7 @@ onSubmit('stopSearch', async () => {
       $('stopResults').replaceChildren();
       $('stopQuery').value = '';
       if (state.stops.some(s => s.id === stop.id)) return say('This stop is already on the dashboard', true);
-      saveStops([...state.stops, { ...stop, routes: [] }], 'Stop added');
+      saveStops([...state.stops, { ...stop, filter: null, routes: [] }], 'Stop added');
     } })) : [line(state.timetableStatus ? 'No stops found. The timetable is not ready yet.' : 'No stops found', 'muted')]));
 });
 

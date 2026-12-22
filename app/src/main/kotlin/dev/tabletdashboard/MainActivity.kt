@@ -17,6 +17,7 @@ import android.view.WindowManager.LayoutParams
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -66,7 +67,7 @@ class MainActivity : Activity() {
             render()
         }
         // The scrolling strips take taps away from the card, so they need their own listeners.
-        for (id in listOf(R.id.weather, R.id.hourly, R.id.parts, R.id.daily)) {
+        for (id in STRIPS + R.id.weather) {
             findViewById<View>(id).setOnClickListener { toggle(WEATHER) }
         }
         arrangePanes()
@@ -79,7 +80,7 @@ class MainActivity : Activity() {
 
     /**
      * Weather above the buses in portrait, next to them in landscape.
-     * In portrait, open weather gets only the room the buses leave, and scrolls.
+     * Open weather takes the entire screen, and scrolls.
      */
     private fun arrangePanes() {
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -87,22 +88,29 @@ class MainActivity : Activity() {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         findViewById<LinearLayout>(R.id.panes).orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        findViewById<View>(R.id.weatherPane).layoutParams =
-            when {
+        findViewById<View>(R.id.header).visibility = if (weatherOpen) View.GONE else View.VISIBLE
+        findViewById<ScrollView>(R.id.weatherPane).run {
+            isFillViewport = weatherOpen
+            layoutParams = when {
                 wide -> LinearLayout.LayoutParams(0, match, 1f)
                 weatherOpen -> LinearLayout.LayoutParams(match, 0, 1f)
                 else -> LinearLayout.LayoutParams(match, wrap)
             }
-        findViewById<View>(R.id.busPane).layoutParams =
-            when {
-                wide -> LinearLayout.LayoutParams(0, match, 1f).apply { leftMargin = dp(24) }
-                weatherOpen -> LinearLayout.LayoutParams(match, wrap)
-                else -> LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) }
-            }
+        }
+        findViewById<View>(R.id.busPane).run {
+            visibility = if (weatherOpen) View.GONE else View.VISIBLE
+            layoutParams =
+                if (wide) LinearLayout.LayoutParams(0, match, 1f).apply { leftMargin = dp(24) }
+                else LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) }
+        }
     }
 
     private fun toggle(section: String) {
         expanded = if (expanded == section) null else section
+        if (section == WEATHER) {
+            findViewById<View>(R.id.weatherPane).scrollTo(0, 0)
+            for (id in STRIPS) (findViewById<View>(id).parent as View).scrollTo(0, 0)
+        }
         arrangePanes()
         render()
     }
@@ -181,7 +189,9 @@ class MainActivity : Activity() {
             val stale = age > WEATHER_STALE_MS
             val detail = "Feels like ${weather.feelsLike}°\n" +
                 "Wind ${OpenMeteo.describe(weather.wind)}, gusts ${weather.gusts}"
-            setTextIfChanged(if (stale) "$detail\nUpdated ${Dashboard.age(age)} ago" else detail)
+            setTextIfChanged(if (stale) "$detail\nUpdated ${Dashboard.age(age)} ago" else detail) {
+                WeatherText.wind(context, it, weather.wind)
+            }
             setTextColor(getColor(if (stale) R.color.warning else R.color.muted))
         }
         val today = Dates.of(now)
@@ -218,10 +228,12 @@ class MainActivity : Activity() {
         view.text(R.id.range).setTextIfChanged(
             if (forecast.high == forecast.low) "${forecast.high}°" else "${forecast.high}° / ${forecast.low}°"
         )
-        view.text(R.id.wind).setTextIfChanged(OpenMeteo.describe(forecast.wind))
+        view.text(R.id.wind).setTextIfChanged(OpenMeteo.describe(forecast.wind)) {
+            WeatherText.wind(this, it, forecast.wind)
+        }
         view.text(R.id.chance).setTextIfChanged(forecast.chance?.let { "$it%" }.orEmpty())
         view.text(R.id.amount).run {
-            setTextIfChanged(OpenMeteo.precipitation(forecast))
+            setTextIfChanged(OpenMeteo.precipitation(forecast)) { WeatherText.precipitation(context, it) }
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
     }
@@ -315,7 +327,7 @@ class MainActivity : Activity() {
             setTextIfChanged(listOfNotNull(state.timetableStatus, state.liveStatus, setup).joinToString("\n"))
             setTextColor(getColor(if (state.liveStatus != null) R.color.warning else R.color.muted))
             textSize = if (state.liveStatus != null) 20f else 16f
-            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+            visibility = if (text.isEmpty() || expanded == WEATHER) View.GONE else View.VISIBLE
         }
     }
 
@@ -345,8 +357,9 @@ class MainActivity : Activity() {
     private fun text(id: Int): TextView = findViewById(id)
     private fun View.text(id: Int): TextView = findViewById(id)
 
-    private fun TextView.setTextIfChanged(value: CharSequence) {
-        if (text.toString() != value.toString()) text = value
+    /** [style] may change how the text looks, but not the text itself. */
+    private fun TextView.setTextIfChanged(value: CharSequence, style: (CharSequence) -> CharSequence = { it }) {
+        if (text.toString() != value.toString()) text = style(value)
     }
 
     /** Reuses the child views, so a tick only touches what changed. */
@@ -362,6 +375,7 @@ class MainActivity : Activity() {
         const val TICK_MS = 1000L
         const val AWAKE_MS = 60_000L
         const val WEATHER = "weather"
+        val STRIPS = listOf(R.id.hourly, R.id.parts, R.id.daily)
         const val TIMES_PER_ROW = 3
         const val TIMES_EXPANDED = 12
         const val PARTS = 4

@@ -154,8 +154,11 @@ object OpenMeteo {
 
     fun describe(wind: Wind): String {
         val names = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-        return "${names[(wind.degrees / 45.0).rounded() % 8]} ${wind.speed} km/h"
+        return "${names[compass(wind)]} ${wind.speed} km/h"
     }
+
+    /** Where the wind comes from, in eighths of a turn clockwise from north. */
+    fun compass(wind: Wind): Int = (wind.degrees / 45.0).rounded() % 8
 
     /** One decimal below 10, none above. Null when it rounds to nothing. */
     private fun amount(value: Double): String? {

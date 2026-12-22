@@ -46,7 +46,9 @@ Long-press the clock to see the address again or to reset the PIN.
 
 - Clock and date
 - Current weather and the next four parts of the day for the configured location, with wind and the amount and type of precipitation
-  - Tap for hourly, part-of-day and 7-day forecasts
+  - Tap for hourly, part-of-day and 7-day forecasts on the entire screen
+  - Wind arrows point where the wind blows; green is below 20 km/h, yellow below 40, orange below 60, then red
+  - A drop is rain, a flake is snow, both together are freezing rain
 - Next arrivals for selected bus stops and routes, in real time
   - Shows whether a live bus is on time (within 1 min of the timetable), late or early
   - Falls back to the scheduled time when there is no live prediction, and marks which is which

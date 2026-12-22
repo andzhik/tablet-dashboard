@@ -19,14 +19,16 @@ An Android app that turns an old tablet into a home dashboard showing the weathe
 
 ## Technical constraints
 
-- **Certificates:** Android 7.0 does not trust the Let's Encrypt root (ISRG Root X1), which Open-Meteo's certificate chains to. The app must bundle it:
-  - Android 7.0: network security config
-  - Android 5.1 (Fire): custom trust manager, as network security config is not supported
+- **Certificates:** Android 7.0 does not trust the Let's Encrypt root (ISRG Root X1), which Open-Meteo's certificate chains to. The app must bundle it through network security config.
   - `api.stm.info` uses DigiCert Global Root G2, which the tablet already trusts
 - **Memory:** STM's full GTFS files are large. Import only the selected stops and routes, and do not hold the whole feed in memory.
 - **Screen sleep:** the tablet sleeps after 10 minutes, even while charging. The app must keep the screen on outside night mode.
 - **Clock:** arrival times depend on it (time zone America/Montreal). The app should warn when the clock is clearly wrong.
 - **Old OS:** security patches stop at 2018-08. Do not expose the tablet or the admin panel to the internet.
+
+## Development
+
+- The Acer hides app logs below error level. To see them: `adb shell setprop log.tag.<TAG> V` (reset on reboot)
 
 ## Features (first version)
 
@@ -55,9 +57,9 @@ The panel is for the home network only and is not exposed to the internet, so a 
 
 ## Tech
 
-- Native Kotlin, `minSdk 22` (Android 5.1), so the same app can later run on the Fire tablet
+- Native Kotlin, `minSdk 24` (Android 7.0)
 - Embedded HTTP server for the admin panel
-- No Google Play Services dependency (not available on Fire OS)
+- No Google Play Services dependency
 - Bus data: STM open data, registered through the [STM developer portal](https://www.stm.info/en/about/developers)
   - GTFS: stops, routes and timetables
   - GTFS-Realtime trip updates: live arrivals (needs an API key; rate and daily quota limits apply)
@@ -68,7 +70,6 @@ The panel is for the home network only and is not exposed to the internet, so a 
 1. **MVP:** dashboard and admin panel on the Acer
 2. **Kitchen dashboard:** recipes
 3. **Battery care:** switch a smart power outlet on and off to keep the charge in a healthy range (e.g. 40-80%)
-4. **Fire HD 8 (7th gen):** port to Fire OS 5.7.1.0 (Android 5.1 based)
 
 ## Open questions
 

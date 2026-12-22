@@ -3,6 +3,7 @@ package dev.tabletdashboard
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -35,6 +37,9 @@ class MainActivity : Activity() {
     private lateinit var night: View
     private lateinit var nightClock: TextView
     private var awakeUntil = 0L
+
+    /** What the user opened: [WEATHER], the key of a bus row, or nothing. */
+    private var expanded: String? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -60,6 +65,46 @@ class MainActivity : Activity() {
             dashboard.wake(awakeUntil)
             render()
         }
+        // The scrolling strips take taps away from the card, so they need their own listeners.
+        for (id in listOf(R.id.weather, R.id.hourly, R.id.parts, R.id.daily)) {
+            findViewById<View>(id).setOnClickListener { toggle(WEATHER) }
+        }
+        arrangePanes()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        arrangePanes()
+    }
+
+    /**
+     * Weather above the buses in portrait, next to them in landscape.
+     * In portrait, open weather gets only the room the buses leave, and scrolls.
+     */
+    private fun arrangePanes() {
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val weatherOpen = expanded == WEATHER
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        findViewById<LinearLayout>(R.id.panes).orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        findViewById<View>(R.id.weatherPane).layoutParams =
+            when {
+                wide -> LinearLayout.LayoutParams(0, match, 1f)
+                weatherOpen -> LinearLayout.LayoutParams(match, 0, 1f)
+                else -> LinearLayout.LayoutParams(match, wrap)
+            }
+        findViewById<View>(R.id.busPane).layoutParams =
+            when {
+                wide -> LinearLayout.LayoutParams(0, match, 1f).apply { leftMargin = dp(24) }
+                weatherOpen -> LinearLayout.LayoutParams(match, wrap)
+                else -> LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) }
+            }
+    }
+
+    private fun toggle(section: String) {
+        expanded = if (expanded == section) null else section
+        arrangePanes()
+        render()
     }
 
     override fun onStart() {
@@ -116,6 +161,9 @@ class MainActivity : Activity() {
 
     private fun renderWeather(weather: Weather?, now: Long) {
         val forecast = findViewById<LinearLayout>(R.id.forecast)
+        val open = expanded == WEATHER && weather != null
+        forecast.visibility = if (open) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.weatherMore).visibility = if (open) View.VISIBLE else View.GONE
         val icon = findViewById<ImageView>(R.id.weatherIcon)
         if (weather == null) {
             icon.setImageDrawable(null)
@@ -131,24 +179,56 @@ class MainActivity : Activity() {
         text(R.id.conditions).setTextIfChanged(OpenMeteo.describe(weather.code))
         text(R.id.weatherDetail).run {
             val stale = age > WEATHER_STALE_MS
-            val feels = "Feels like ${weather.feelsLike}°"
-            setTextIfChanged(if (stale) "$feels\nUpdated ${Dashboard.age(age)} ago" else feels)
+            val detail = "Feels like ${weather.feelsLike}°\n" +
+                "Wind ${OpenMeteo.describe(weather.wind)}, gusts ${weather.gusts}"
+            setTextIfChanged(if (stale) "$detail\nUpdated ${Dashboard.age(age)} ago" else detail)
             setTextColor(getColor(if (stale) R.color.warning else R.color.muted))
         }
         val today = Dates.of(now)
-        val days = weather.days.filter { it.date >= today }
-        forecast.fill(days, R.layout.item_day) { view, day ->
-            val name = if (day.date == today) "Today" else dayFormat.format(Date(Dates.serviceDayStart(day.date) + NOON_MS))
-            view.text(R.id.dayName).setTextIfChanged(name)
-            view.findViewById<ImageView>(R.id.dayIcon).setImageResource(OpenMeteo.icon(day.code))
-            view.text(R.id.dayRange).setTextIfChanged("${day.high}° / ${day.low}°")
-            view.text(R.id.dayRain).setTextIfChanged(day.rainChance?.let { "$it%" }.orEmpty())
+        val hours = weather.hoursFrom(today, Dates.minuteOfDay(now) / 60)
+        val parts = OpenMeteo.partsOfDay(hours)
+        if (!open) {
+            forecast.fill(parts.take(PARTS), R.layout.item_forecast) { view, part ->
+                renderForecast(view, part, OpenMeteo.partName(part.hour))
+            }
+            return
+        }
+        fun day(date: Int) =
+            if (date == today) "Today" else dayFormat.format(Date(Dates.serviceDayStart(date) + NOON_MS))
+        strip(R.id.hourly, 112, hours.take(24)) { "%02d:00".format(it.hour) }
+        strip(R.id.parts, 148, parts.take(PARTS_EXPANDED)) {
+            val name = OpenMeteo.partName(it.hour)
+            // The night after Tuesday evening is Tuesday night, although it falls on Wednesday.
+            val date = if (it.hour < 6) Dates.plusDays(it.date, -1) else it.date
+            if (date == today) name else "${day(date)} ${name.lowercase()}"
+        }
+        strip(R.id.daily, 112, weather.days.filter { it.date >= today }) { day(it.date) }
+    }
+
+    private fun strip(id: Int, width: Int, forecasts: List<Forecast>, name: (Forecast) -> String) {
+        findViewById<LinearLayout>(id).fill(forecasts, R.layout.item_forecast) { view, forecast ->
+            if (view.layoutParams.width == 0) view.layoutParams = LinearLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT)
+            renderForecast(view, forecast, name(forecast))
+        }
+    }
+
+    private fun renderForecast(view: View, forecast: Forecast, name: String) {
+        view.text(R.id.period).setTextIfChanged(name)
+        view.findViewById<ImageView>(R.id.icon).setImageResource(OpenMeteo.icon(forecast.code, forecast.isDay))
+        view.text(R.id.range).setTextIfChanged(
+            if (forecast.high == forecast.low) "${forecast.high}°" else "${forecast.high}° / ${forecast.low}°"
+        )
+        view.text(R.id.wind).setTextIfChanged(OpenMeteo.describe(forecast.wind))
+        view.text(R.id.chance).setTextIfChanged(forecast.chance?.let { "$it%" }.orEmpty())
+        view.text(R.id.amount).run {
+            setTextIfChanged(OpenMeteo.precipitation(forecast))
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
     private fun renderBuses(state: DashboardState, now: Long) {
         val container = findViewById<LinearLayout>(R.id.buses)
-        val rows = state.rows.map { it.copy(arrivals = Arrivals.upcoming(it.arrivals, now).take(TIMES_PER_ROW)) }
+        val rows = state.rows.map { it.copy(arrivals = Arrivals.upcoming(it.arrivals, now)) }
             .filter { it.arrivals.isNotEmpty() }
         val message = when {
             rows.isNotEmpty() -> null
@@ -178,13 +258,36 @@ class MainActivity : Activity() {
             backgroundTintList = ColorStateList.valueOf(color)
         }
         view.text(R.id.headsign).setTextIfChanged(row.headsign)
-        view.findViewById<LinearLayout>(R.id.times).fill(row.arrivals, R.layout.item_time) { item, arrival ->
-            val color = getColor(if (arrival.live) R.color.live else R.color.text)
-            item.text(R.id.time).run { setTextIfChanged(until(arrival.epochMs, now)); setTextColor(color) }
-            item.text(R.id.source).run {
-                setTextIfChanged(if (arrival.live) "live" else "scheduled")
-                setTextColor(if (arrival.live) color else getColor(R.color.muted))
-            }
+        view.findViewById<LinearLayout>(R.id.times).fill(row.arrivals.take(TIMES_PER_ROW), R.layout.item_time) { item, arrival ->
+            renderArrival(item, arrival, until(arrival.epochMs, now), "scheduled")
+        }
+        view.setOnClickListener { toggle(row.key) }
+        val more = view.findViewById<GridLayout>(R.id.more)
+        val open = expanded == row.key
+        more.visibility = if (open) View.VISIBLE else View.GONE
+        if (!open) return
+        val today = Dates.of(now)
+        more.fill(row.arrivals.take(TIMES_EXPANDED), R.layout.item_departure) { item, arrival ->
+            val planned = if (Dates.of(arrival.epochMs) == today) "scheduled" else "tomorrow"
+            renderArrival(item, arrival, clockFormat.format(Date(arrival.epochMs)), planned)
+        }
+    }
+
+    /** [planned] is the label for a bus without live data. */
+    private fun renderArrival(view: View, arrival: Arrival, time: CharSequence, planned: String) {
+        val delay = arrival.delayMinutes
+        val onTime = delay == null || delay in -1..1
+        val color = getColor(if (!arrival.live) R.color.text else if (onTime) R.color.live else R.color.warning)
+        view.text(R.id.time).run { setTextIfChanged(time); setTextColor(color) }
+        view.text(R.id.source).run {
+            setTextIfChanged(when {
+                !arrival.live -> planned
+                delay == null -> "live"
+                onTime -> "on time"
+                delay > 0 -> "$delay min late"
+                else -> "${-delay} min early"
+            })
+            setTextColor(if (arrival.live) color else getColor(R.color.muted))
         }
     }
 
@@ -208,7 +311,10 @@ class MainActivity : Activity() {
             !state.hasStops -> "Admin panel: $address"
             else -> null
         }
-        text(R.id.footer).setTextIfChanged(listOfNotNull(state.timetableStatus, state.liveStatus, setup).joinToString("\n"))
+        text(R.id.footer).run {
+            setTextIfChanged(listOfNotNull(state.timetableStatus, state.liveStatus, setup).joinToString("\n"))
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun showAdminDialog() {
@@ -233,6 +339,7 @@ class MainActivity : Activity() {
             ?.let { "http://${it.hostAddress}:${AdminServer.PORT}" }
     }.getOrNull()
 
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun text(id: Int): TextView = findViewById(id)
     private fun View.text(id: Int): TextView = findViewById(id)
 
@@ -252,7 +359,11 @@ class MainActivity : Activity() {
     private companion object {
         const val TICK_MS = 1000L
         const val AWAKE_MS = 60_000L
+        const val WEATHER = "weather"
         const val TIMES_PER_ROW = 3
+        const val TIMES_EXPANDED = 12
+        const val PARTS = 4
+        const val PARTS_EXPANDED = 8
         const val WEATHER_STALE_MS = 45 * 60_000L
         const val NOON_MS = 12 * 3_600_000L
     }

@@ -46,7 +46,18 @@ class ArrivalsTest {
     fun `prefers the live time and keeps a late bus`() {
         val late = at(tuesday, 14, 4)
         val result = arrivals(now, timetable(departure("a", 13 * 60 + 50)), live("a", late))
-        assertEquals(Arrival(late, true), result.first())
+        assertEquals(Arrival(late, true, at(tuesday, 13, 50)), result.first())
+        assertEquals(14, result.first().delayMinutes)
+    }
+
+    @Test
+    fun `measures the delay only against a known schedule`() {
+        val timetable = timetable(departure("a", 14 * 60 + 10))
+        fun delay(trip: String, time: Long) = arrivals(now, timetable, live(trip, time)).first().delayMinutes
+        assertEquals(0, delay("a", at(tuesday, 14, 10) + 20_000))
+        assertEquals(-3, delay("a", at(tuesday, 14, 7)))
+        assertEquals(null, delay("extra", at(tuesday, 14, 7)))
+        assertEquals(null, arrivals(now, timetable).first().delayMinutes)
     }
 
     @Test

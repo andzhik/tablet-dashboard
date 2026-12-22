@@ -43,10 +43,13 @@ Long-press the clock to see the address again or to reset the PIN.
 
 ### Dashboard
 
-- Clock and date, readable from across the room
-- Current weather and short forecast for the configured location
+- Clock and date
+- Current weather and the next four parts of the day for the configured location, with wind and the amount and type of precipitation
+  - Tap for hourly, part-of-day and 7-day forecasts
 - Next arrivals for selected bus stops and routes, in real time
+  - Shows whether a live bus is on time (within 1 min of the timetable), late or early
   - Falls back to the scheduled time when there is no live prediction, and marks which is which
+  - Tap a bus for its next 12 departures
 - Night mode: dims or turns off the screen on a schedule
 - When offline, shows the last known data and its age
 
@@ -76,7 +79,7 @@ The panel is for the home network only and is not exposed to the internet, so a 
 
 ## MVP choices
 
-- Portrait, English, 24-hour clock
+- Portrait and landscape (follows the tablet, even when Android's auto-rotate is off), English, 24-hour clock
 - Up to 6 rows (one per route and direction), next 3 arrivals each
 - Live arrivals refresh every 30 s, but not in night mode, to save STM quota
 - Night mode dims to a faint clock (23:00-06:00 by default); a tap wakes the dashboard for a minute

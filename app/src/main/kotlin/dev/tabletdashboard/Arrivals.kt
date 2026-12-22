@@ -3,7 +3,11 @@ package dev.tabletdashboard
 /** A stop to show. [routes] is null to show every route that serves it. */
 data class StopSelection(val stopId: String, val routes: Set<String>?)
 
-data class Arrival(val epochMs: Long, val live: Boolean)
+/** [scheduledMs] is the timetable's time for a live bus, or null when there is nothing to compare with. */
+data class Arrival(val epochMs: Long, val live: Boolean, val scheduledMs: Long? = null) {
+    /** Minutes behind the timetable, negative when early. */
+    val delayMinutes: Int? get() = scheduledMs?.let { Math.round((epochMs - it) / 60_000.0).toInt() }
+}
 
 data class ArrivalRow(
     val stopId: String,
@@ -12,11 +16,14 @@ data class ArrivalRow(
     val color: String,
     val headsign: String,
     val arrivals: List<Arrival>,
-)
+    val direction: Int,
+) {
+    val key: String get() = "$stopId/$route/$direction"
+}
 
 object Arrivals {
     const val MAX_ROWS = 6
-    private const val KEEP_PER_ROW = 8
+    private const val KEEP_PER_ROW = 14
     private const val HORIZON_MS = 24 * 3_600_000L
     private const val GRACE_MS = 20_000L
 
@@ -69,6 +76,7 @@ object Arrivals {
                     color = route?.color.orEmpty(),
                     headsign = sorted.firstNotNullOfOrNull { it.headsign }.orEmpty(),
                     arrivals = sorted.take(KEEP_PER_ROW).map { it.arrival },
+                    direction = key.second,
                 )
             }
     }
@@ -82,7 +90,7 @@ object Arrivals {
         return when {
             stop == null -> if (trip.firstSequence != null && trip.firstSequence > d.sequence) null else scheduled
             stop.skipped -> null
-            stop.epochMs != null -> Arrival(stop.epochMs, true)
+            stop.epochMs != null -> Arrival(stop.epochMs, true, scheduled.epochMs)
             else -> scheduled
         }
     }

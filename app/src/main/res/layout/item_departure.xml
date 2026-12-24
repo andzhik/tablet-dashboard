@@ -3,6 +3,7 @@
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:layout_columnWeight="1"
+    android:layout_gravity="fill_horizontal"
     android:orientation="vertical"
     android:paddingBottom="8dp"
     android:paddingTop="8dp">

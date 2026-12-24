@@ -47,6 +47,7 @@ Long-press the clock to see the address again or to reset the PIN.
 ### Dashboard
 
 - Clock and date
+  - Tap for a monthly calendar on the entire screen
 - Current weather and the next three parts of the day for the configured location, with wind and the amount and type of precipitation
   - Tap for hourly, part-of-day and 7-day forecasts on the entire screen
   - Wind arrows point where the wind blows; green is below 20 km/h, yellow below 40, orange below 60, then red

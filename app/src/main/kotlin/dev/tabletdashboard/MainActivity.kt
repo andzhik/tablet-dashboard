@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private val dateFormat = format("EEEE, MMMM d")
     private val stackedDateFormat = format("EEEE\nMMMM d")
     private val dayFormat = format("EEE")
+    private val monthFormat = format("MMMM yyyy")
     private val shortDateFormat = format("MMM, d", Locale.US) // en_CA may write "Dec."
 
     private lateinit var clock: TextView
@@ -41,8 +42,11 @@ class MainActivity : Activity() {
     private lateinit var nightClock: TextView
     private var awakeUntil = 0L
 
-    /** What the user opened: [WEATHER], the key of a bus row, or nothing. */
+    /** What the user opened: [WEATHER], [CALENDAR], the key of a bus row, or nothing. */
     private var expanded: String? = null
+
+    /** The month shown in the calendar, counted from the current one. */
+    private var monthOffset = 0
 
     private val tick = object : Runnable {
         override fun run() {
@@ -68,6 +72,13 @@ class MainActivity : Activity() {
             dashboard.wake(awakeUntil)
             render()
         }
+        // The clock's long press takes taps away from the header, so it needs its own listener.
+        for (id in listOf(R.id.header, R.id.clock, R.id.calendar)) {
+            findViewById<View>(id).setOnClickListener { toggle(CALENDAR) }
+        }
+        findViewById<View>(R.id.previousMonth).setOnClickListener { showMonth(monthOffset - 1) }
+        findViewById<View>(R.id.nextMonth).setOnClickListener { showMonth(monthOffset + 1) }
+        findViewById<View>(R.id.currentMonth).setOnClickListener { showMonth(0) }
         // The scrolling strips take taps away from the card, so they need their own listeners.
         for (id in STRIPS + R.id.weather) {
             findViewById<View>(id).setOnClickListener { toggle(WEATHER) }
@@ -113,7 +124,13 @@ class MainActivity : Activity() {
             findViewById<View>(R.id.weatherPane).scrollTo(0, 0)
             for (id in STRIPS) (findViewById<View>(id).parent as View).scrollTo(0, 0)
         }
+        if (section == CALENDAR) monthOffset = 0
         arrangePanes()
+        render()
+    }
+
+    private fun showMonth(offset: Int) {
+        monthOffset = offset
         render()
     }
 
@@ -151,6 +168,7 @@ class MainActivity : Activity() {
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         text(R.id.date).setTextIfChanged((if (portrait) stackedDateFormat else dateFormat).format(Date(now)))
         text(R.id.warning).visibility = if (Http.clockIsWrong()) View.VISIBLE else View.GONE
+        renderCalendar(now)
         renderWeather(state.weather, now)
         renderBuses(state, now)
         renderFooter(state)
@@ -168,6 +186,32 @@ class MainActivity : Activity() {
             val step = (now / 60_000 % 9).toInt()
             nightClock.translationX = (step % 3 - 1) * 60f
             nightClock.translationY = (step / 3 - 1) * 120f
+        }
+    }
+
+    private fun renderCalendar(now: Long) {
+        val open = expanded == CALENDAR
+        findViewById<View>(R.id.calendar).visibility = if (open) View.VISIBLE else View.GONE
+        if (!open) return
+        val weeks = findViewById<LinearLayout>(R.id.weeks)
+        val today = Dates.of(now)
+        val month = Dates.monthStart(today, monthOffset)
+        // Nothing changes between ticks, except at midnight.
+        val shown = today to month
+        if (weeks.tag == shown) return
+        weeks.tag = shown
+        fun noon(date: Int) = Date(Dates.serviceDayStart(date) + NOON_MS)
+        val days = Dates.monthGrid(month)
+        text(R.id.month).text = monthFormat.format(noon(month))
+        findViewById<LinearLayout>(R.id.weekdays).fill(days.take(7), R.layout.item_weekday) { view, date ->
+            (view as TextView).text = dayFormat.format(noon(date))
+        }
+        weeks.fill(days.chunked(7), R.layout.item_week) { week, dates ->
+            (week as LinearLayout).fill(dates, R.layout.item_day) { view, date ->
+                (view as TextView).text = "${date % 100}"
+                view.setTextColor(colorOf(if (date / 100 == month / 100 || date == today) R.color.text else R.color.other_month))
+                if (date == today) view.setBackgroundResource(R.drawable.badge) else view.background = null
+            }
         }
     }
 
@@ -382,6 +426,7 @@ class MainActivity : Activity() {
         const val TICK_MS = 1000L
         const val AWAKE_MS = 60_000L
         const val WEATHER = "weather"
+        const val CALENDAR = "calendar"
         val STRIPS = listOf(R.id.hourly, R.id.parts, R.id.daily)
         const val TIMES_PER_ROW = 3
         const val TIMES_EXPANDED = 12

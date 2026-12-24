@@ -138,6 +138,21 @@ class ArrivalsTest {
     }
 
     @Test
+    fun `calendar months start on Sunday and cross years`() {
+        assertEquals(20261201, Dates.monthStart(tuesday, 0))
+        assertEquals(20270101, Dates.monthStart(tuesday, 1))
+        assertEquals(20251201, Dates.monthStart(tuesday, -12))
+        assertEquals(20270201, Dates.monthStart(20270131, 1))
+
+        val december = Dates.monthGrid(20261201)
+        assertEquals(42, december.size)
+        assertEquals(20261129, december.first())
+        assertEquals(20270109, december.last())
+        assertEquals(20261101, Dates.monthGrid(20261101).first()) // starts on a Sunday
+        assertTrue(20270531 in Dates.monthGrid(20270501)) // starts on a Saturday, so it needs all six weeks
+    }
+
+    @Test
     fun `night can cross midnight`() {
         val night = NightSchedule(true, 23 * 60, 6 * 60)
         assertTrue(night.isNight(23 * 60))

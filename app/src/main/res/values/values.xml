@@ -6,6 +6,7 @@
     <color name="panel">#181D25</color>
     <color name="text">#F2F4F7</color>
     <color name="muted">#98A2B3</color>
+    <color name="other_month">#475467</color>
     <color name="live">#5BE49B</color>
     <color name="warning">#FFB454</color>
     <color name="rain">#4DB5FF</color>
@@ -27,5 +28,16 @@
         <item name="android:layout_marginBottom">4dp</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="CalendarButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:minWidth">88dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
     </style>
 </resources>

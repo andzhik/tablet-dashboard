@@ -57,6 +57,16 @@ object Dates {
 
     fun plusDays(date: Int, days: Int): Int = toInt(at(date, 12).apply { add(Calendar.DAY_OF_MONTH, days) })
 
+    /** The first day of the month that is [months] after the one with [date]. */
+    fun monthStart(date: Int, months: Int): Int =
+        toInt(at(date / 100 * 100 + 1, 12).apply { add(Calendar.MONTH, months) })
+
+    /** Six weeks from Sunday to Saturday, which always fit the month that starts on [monthStart]. */
+    fun monthGrid(monthStart: Int): List<Int> {
+        val before = (weekday(monthStart) + 1) % 7
+        return List(42) { plusDays(monthStart, it - before) }
+    }
+
     /** 0 is Monday, 6 is Sunday. */
     fun weekday(date: Int): Int = (at(date, 12).get(Calendar.DAY_OF_WEEK) + 5) % 7
 

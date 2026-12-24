@@ -16,7 +16,7 @@ object WeatherText {
     fun wind(context: Context, text: CharSequence, wind: Wind): CharSequence {
         val description = OpenMeteo.describe(wind)
         val start = text.indexOf(description)
-        val color = context.getColor(windColor(wind.speed))
+        val color = context.colorOf(windColor(wind.speed))
         val arrow = context.getDrawable(R.drawable.ic_wind)!!.mutate().apply { setTint(color) }
         return SpannableString(text).apply {
             set(IconSpan(arrow, OpenMeteo.compass(wind) * 45f + 180), start, start + description.indexOf(' '))

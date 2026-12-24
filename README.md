@@ -11,6 +11,8 @@ An Android app that turns an old tablet into a home dashboard showing the weathe
 - 2 GB RAM (about 1.2 GB available), 3.3 GB free storage
 - Always on, on the home Wi-Fi
 
+Also runs on a Fire HD 8, 7th gen (Fire OS 5.3, Android 5.1, API 22). To allow adb there: tap the serial number 7 times in Settings → Device Options, then enable ADB under Developer Options.
+
 ### Setup
 
 - Turn on automatic date and time: with a wrong clock, HTTPS fails
@@ -23,7 +25,7 @@ Long-press the clock to see the address again or to reset the PIN.
 
 ## Technical constraints
 
-- **Certificates:** Android 7.0 does not trust the Let's Encrypt root (ISRG Root X1), which Open-Meteo's certificate chains to. The app must bundle it through network security config.
+- **Certificates:** Android 7.0 does not trust the Let's Encrypt root (ISRG Root X1), which Open-Meteo's certificate chains to. The app must bundle it through network security config. Android 5.1 ignores that config, so there the app adds the bundled roots in code.
   - `api.stm.info` uses DigiCert Global Root G2, which the tablet already trusts
 - **Memory:** STM's full GTFS files are large. Import only the selected stops and routes, and do not hold the whole feed in memory.
 - **Screen sleep:** the tablet sleeps after 10 minutes, even while charging. The app must keep the screen on outside night mode.
@@ -45,7 +47,7 @@ Long-press the clock to see the address again or to reset the PIN.
 ### Dashboard
 
 - Clock and date
-- Current weather and the next four parts of the day for the configured location, with wind and the amount and type of precipitation
+- Current weather and the next three parts of the day for the configured location, with wind and the amount and type of precipitation
   - Tap for hourly, part-of-day and 7-day forecasts on the entire screen
   - Wind arrows point where the wind blows; green is below 20 km/h, yellow below 40, orange below 60, then red
   - A drop is rain, a flake is snow, both together are freezing rain
@@ -74,7 +76,7 @@ The panel is for the home network only and is not exposed to the internet, so a 
 
 ## Tech
 
-- Native Kotlin, `minSdk 24` (Android 7.0)
+- Native Kotlin, `minSdk 22` (Android 5.1)
 - Embedded HTTP server for the admin panel
 - No Google Play Services dependency
 - Bus data: STM open data, registered through the [STM developer portal](https://www.stm.info/en/about/developers)

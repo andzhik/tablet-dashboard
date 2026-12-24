@@ -15,6 +15,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Compat.trustBundledRoots(this)
         dashboard = Dashboard(this)
         dashboard.start()
         admin = AdminServer(AdminServer.PORT, dashboard, page = {
@@ -28,7 +29,7 @@ class App : Application() {
     }
 }
 
-/** Android 7 still lets an app open its screen at boot. */
+/** Android 7 and older still let an app open its screen at boot. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {

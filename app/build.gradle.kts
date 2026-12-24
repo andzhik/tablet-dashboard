@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.tabletdashboard"
-        minSdk = 24
+        minSdk = 22
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"

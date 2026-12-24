@@ -40,7 +40,7 @@ object Http {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
-        headers.forEach(connection::setRequestProperty)
+        for ((name, value) in headers) connection.setRequestProperty(name, value)
         try {
             return use(connection)
         } catch (e: IOException) {

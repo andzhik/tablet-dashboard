@@ -32,7 +32,9 @@ class MainActivity : Activity() {
 
     private val clockFormat = format("HH:mm")
     private val dateFormat = format("EEEE, MMMM d")
+    private val stackedDateFormat = format("EEEE\nMMMM d")
     private val dayFormat = format("EEE")
+    private val shortDateFormat = format("MMM, d", Locale.US) // en_CA may write "Dec."
 
     private lateinit var clock: TextView
     private lateinit var night: View
@@ -92,7 +94,7 @@ class MainActivity : Activity() {
         findViewById<ScrollView>(R.id.weatherPane).run {
             isFillViewport = weatherOpen
             layoutParams = when {
-                wide -> LinearLayout.LayoutParams(0, match, 1f)
+                wide -> LinearLayout.LayoutParams(0, match, 3f)
                 weatherOpen -> LinearLayout.LayoutParams(match, 0, 1f)
                 else -> LinearLayout.LayoutParams(match, wrap)
             }
@@ -100,7 +102,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.busPane).run {
             visibility = if (weatherOpen) View.GONE else View.VISIBLE
             layoutParams =
-                if (wide) LinearLayout.LayoutParams(0, match, 1f).apply { leftMargin = dp(24) }
+                if (wide) LinearLayout.LayoutParams(0, match, 4f).apply { leftMargin = dp(24) }
                 else LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) }
         }
     }
@@ -145,7 +147,9 @@ class MainActivity : Activity() {
 
         val state = dashboard.state
         clock.setTextIfChanged(time)
-        text(R.id.date).setTextIfChanged(dateFormat.format(Date(now)))
+        // Next to the big clock, a long date does not fit on one line in portrait.
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        text(R.id.date).setTextIfChanged((if (portrait) stackedDateFormat else dateFormat).format(Date(now)))
         text(R.id.warning).visibility = if (Http.clockIsWrong()) View.VISIBLE else View.GONE
         renderWeather(state.weather, now)
         renderBuses(state, now)
@@ -188,11 +192,11 @@ class MainActivity : Activity() {
         text(R.id.weatherDetail).run {
             val stale = age > WEATHER_STALE_MS
             val detail = "Feels like ${weather.feelsLike}°\n" +
-                "Wind ${OpenMeteo.describe(weather.wind)}, gusts ${weather.gusts}"
+                "Wind ${OpenMeteo.describe(weather.wind)}\nGusts ${weather.gusts}"
             setTextIfChanged(if (stale) "$detail\nUpdated ${Dashboard.age(age)} ago" else detail) {
                 WeatherText.wind(context, it, weather.wind)
             }
-            setTextColor(getColor(if (stale) R.color.warning else R.color.muted))
+            setTextColor(colorOf(if (stale) R.color.warning else R.color.muted))
         }
         val today = Dates.of(now)
         val hours = weather.hoursFrom(today, Dates.minuteOfDay(now) / 60)
@@ -212,7 +216,9 @@ class MainActivity : Activity() {
             val date = if (it.hour < 6) Dates.plusDays(it.date, -1) else it.date
             if (date == today) name else "${day(date)} ${name.lowercase()}"
         }
-        strip(R.id.daily, 112, weather.days.filter { it.date >= today }) { day(it.date) }
+        strip(R.id.daily, 112, weather.days.filter { it.date >= today }) {
+            "${day(it.date)}\n${shortDateFormat.format(Date(Dates.serviceDayStart(it.date) + NOON_MS))}"
+        }
     }
 
     private fun strip(id: Int, width: Int, forecasts: List<Forecast>, name: (Forecast) -> String) {
@@ -266,7 +272,7 @@ class MainActivity : Activity() {
     private fun renderRow(view: View, row: ArrivalRow, now: Long) {
         view.text(R.id.route).run {
             setTextIfChanged(row.route)
-            val color = runCatching { Color.parseColor("#${row.color}") }.getOrDefault(getColor(R.color.route))
+            val color = runCatching { Color.parseColor("#${row.color}") }.getOrDefault(colorOf(R.color.route))
             backgroundTintList = ColorStateList.valueOf(color)
         }
         view.text(R.id.headsign).setTextIfChanged(row.headsign)
@@ -289,7 +295,7 @@ class MainActivity : Activity() {
     private fun renderArrival(view: View, arrival: Arrival, time: CharSequence, planned: String) {
         val delay = arrival.delayMinutes
         val onTime = delay == null || delay in -1..1
-        val color = getColor(if (!arrival.live) R.color.text else if (onTime) R.color.live else R.color.warning)
+        val color = colorOf(if (!arrival.live) R.color.text else if (onTime) R.color.live else R.color.warning)
         view.text(R.id.time).run { setTextIfChanged(time); setTextColor(color) }
         view.text(R.id.source).run {
             setTextIfChanged(when {
@@ -299,7 +305,7 @@ class MainActivity : Activity() {
                 delay > 0 -> "$delay min late"
                 else -> "${-delay} min early"
             })
-            setTextColor(if (arrival.live) color else getColor(R.color.muted))
+            setTextColor(if (arrival.live) color else colorOf(R.color.muted))
         }
     }
 
@@ -325,7 +331,7 @@ class MainActivity : Activity() {
         }
         text(R.id.footer).run {
             setTextIfChanged(listOfNotNull(state.timetableStatus, state.liveStatus, setup).joinToString("\n"))
-            setTextColor(getColor(if (state.liveStatus != null) R.color.warning else R.color.muted))
+            setTextColor(colorOf(if (state.liveStatus != null) R.color.warning else R.color.muted))
             textSize = if (state.liveStatus != null) 20f else 16f
             visibility = if (text.isEmpty() || expanded == WEATHER) View.GONE else View.VISIBLE
         }
@@ -369,7 +375,8 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item -> bind(getChildAt(i), item) }
     }
 
-    private fun format(pattern: String) = SimpleDateFormat(pattern, Locale.CANADA).apply { timeZone = MONTREAL }
+    private fun format(pattern: String, locale: Locale = Locale.CANADA) =
+        SimpleDateFormat(pattern, locale).apply { timeZone = MONTREAL }
 
     private companion object {
         const val TICK_MS = 1000L
@@ -378,7 +385,7 @@ class MainActivity : Activity() {
         val STRIPS = listOf(R.id.hourly, R.id.parts, R.id.daily)
         const val TIMES_PER_ROW = 3
         const val TIMES_EXPANDED = 12
-        const val PARTS = 4
+        const val PARTS = 3
         const val PARTS_EXPANDED = 8
         const val WEATHER_STALE_MS = 45 * 60_000L
         const val NOON_MS = 12 * 3_600_000L
